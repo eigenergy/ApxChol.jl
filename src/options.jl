@@ -12,7 +12,11 @@ function code(table::NamedTuple, value, what)
     value isa Symbol && haskey(table, value) && return Int32(table[value])
     throw(ArgumentError("$what must be one of :$(join(keys(table), ", :")), got $(repr(value))"))
 end
-symbol(table::NamedTuple, c::Integer) = keys(table)[findfirst(==(c), values(table))]
+function symbol(table::NamedTuple, c::Integer)
+    i = findfirst(==(c), values(table))
+    i === nothing && throw(ArgumentError("apxchol returned the unknown code $c"))
+    return keys(table)[i]
+end
 
 backend_code(b) = b === :metal ?
     throw(ArgumentError("backend :metal is now :gpu, apxchol's name for the GPU route " *

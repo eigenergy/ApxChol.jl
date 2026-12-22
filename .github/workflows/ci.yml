@@ -83,6 +83,12 @@ jobs:
           julia --project=. -e 'using ApxChol; println("version=", ApxChol.version(), " device=", ApxChol.device(), " gpu=", ApxChol.backend_available(:gpu))'
       - name: Test
         run: julia --project=. --threads=4 -e 'using Pkg; Pkg.test()'
+      - name: Static analysis with JET
+        if: runner.os == 'Linux' && matrix.julia == '1' && matrix.compiler == 'clang++-18'
+        run: |
+          julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.develop(path=pwd()); Pkg.add("JET")
+                    using JET, ApxChol
+                    JET.test_package(ApxChol; target_modules=(ApxChol,))'
       - name: Test the Metal backend under Metal's validation layers
         if: runner.os == 'macOS'
         env:
