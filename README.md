@@ -271,7 +271,10 @@ Julia's byte for byte.
 ## Limits
 
 This build uses apxchol's default 32-bit vertex and offset indices, so `n`
-and `nnz(A)` are at most 2³¹ − 1. Larger systems need an apxchol build with
+and `nnz(A)` are at most 2³¹ − 1.
+
+On the CPU, apxchol supports `factor_storage=Float16` on x86 with F16C and on
+Apple silicon. Elsewhere, including Linux aarch64, it throws `ApxCholError`. Larger systems need an apxchol build with
 `APXCHOL_INDEX_WIDTH=64_EDGES` or `64`, which this package does not make yet.
 
 ## License
