@@ -54,7 +54,7 @@ jobs:
         with:
           version: '1.12'
       - name: Install BinaryBuilder
-        run: julia --color=yes -e 'using Pkg; Pkg.add("BinaryBuilder")'
+        run: julia --color=yes -e 'using Pkg; Pkg.add(["BinaryBuilder", "BinaryBuilderBase"])'
       - name: Place the recipes, at the pin and this commit
         run: |
           cp -r ApxChol.jl/contrib/yggdrasil/A ApxChol.jl/contrib/yggdrasil/L Yggdrasil/

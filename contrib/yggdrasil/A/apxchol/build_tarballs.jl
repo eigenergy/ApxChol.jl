@@ -24,6 +24,14 @@ cd ${WORKSPACE}/srcdir/apxchol
 # apxchol needs CMake 3.20 or later: use the JLL's.
 apk del cmake
 
+# BinaryBuilder's compiler wrappers refuse -march. apxchol's portable x86_64
+# baseline is -march=x86-64-v2: pass the same features one by one.
+if [[ "${target}" == x86_64-* ]]; then
+    sed -i 's/set(_APXCHOL_ARCH_FLAG "-march=x86-64-v2")/set(_APXCHOL_ARCH_FLAG "-mcx16;-msahf;-mpopcnt;-msse3;-msse4.1;-msse4.2;-mssse3")/' \
+        cmake/apxchol_arch.cmake
+    grep -q 'mssse3' cmake/apxchol_arch.cmake
+fi
+
 OPENMP_ARGS=()
 DEVICE=CPU
 if [[ "${target}" == *-apple-darwin* ]]; then
