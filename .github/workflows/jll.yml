@@ -1,0 +1,105 @@
+name: jll
+
+# Builds contrib/yggdrasil's recipes with BinaryBuilder, as Yggdrasil's CI
+# would: apxchol_jll from the revision in deps/apxchol.pin, then
+# libapxchol_julia_jll from this commit against it. Then the C++ digest
+# program runs against the Linux apxchol build, and Julia loads the module
+# from the JLL. The tarballs are kept as workflow artifacts.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - contrib/yggdrasil/**
+      - wrapper/**
+      - deps/apxchol.pin
+      - .github/workflows/jll.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jll-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      BINARYBUILDER_AUTOMATIC_APPLE: 'true'
+      BINARYBUILDER_RUNNER: privileged
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: ApxChol.jl
+      - uses: actions/checkout@v4
+        with:
+          repository: JuliaPackaging/Yggdrasil
+          path: Yggdrasil
+          sparse-checkout: |
+            platforms
+            L/libjulia
+            fancy_toys.jl
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.12'
+      - name: Install BinaryBuilder
+        run: julia --color=yes -e 'using Pkg; Pkg.add("BinaryBuilder")'
+      - name: Place the recipes, at the pin and this commit
+        run: |
+          cp -r ApxChol.jl/contrib/yggdrasil/A ApxChol.jl/contrib/yggdrasil/L Yggdrasil/
+          revision=$(sed -n 's/^revision=//p' ApxChol.jl/deps/apxchol.pin)
+          sed -i "s/be02a6062fc1de415b9912a09341d15c68a9216c/$revision/" Yggdrasil/A/apxchol/build_tarballs.jl
+          sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" Yggdrasil/L/libapxchol_julia/build_tarballs.jl
+          # The new apxchol_jll is not registered: take it from the local deploy.
+          sed -i 's|Dependency("apxchol_jll"; compat="=[^"]*")|Dependency(PackageSpec(name="apxchol_jll", path=joinpath(Pkg.devdir(), "apxchol_jll")))|' \
+            Yggdrasil/L/libapxchol_julia/build_tarballs.jl
+          grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/L/libapxchol_julia/build_tarballs.jl
+      - name: Build apxchol_jll
+        working-directory: Yggdrasil/A/apxchol
+        run: julia --color=yes build_tarballs.jl --verbose --deploy=local
+      - name: Commit the local apxchol_jll so Pkg can add it by path
+        run: |
+          cd ~/.julia/dev/apxchol_jll
+          git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm local
+      - name: Build libapxchol_julia_jll
+        working-directory: Yggdrasil/L/libapxchol_julia
+        run: julia --color=yes build_tarballs.jl --verbose --deploy=local
+      - name: Commit the local libapxchol_julia_jll
+        run: |
+          cd ~/.julia/dev/libapxchol_julia_jll
+          git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm local
+      - name: Run the C++ digest program against the Linux apxchol build
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y g++-14
+          prefix=$(julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.develop(path=joinpath(Pkg.devdir(), "apxchol_jll")); using apxchol_jll; print(apxchol_jll.artifact_dir)')
+          ls -R "$prefix" | head -40
+          cmake -S ApxChol.jl/test/digest -B digest -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_PREFIX_PATH="$prefix"
+          cmake --build digest
+          julia -e 'using SparseArrays
+                    n = 30; I = [1:n-1; 2:n]; J = [2:n; 1:n-1]
+                    W = sparse(I, J, 1.0, n, n); A = spdiagm(vec(sum(W; dims=2)) .+ 0.1) - W
+                    open(io -> write(io, Int64[n, nnz(A), 1], A.colptr, A.rowval, A.nzval, ones(n)), "system.bin", "w")'
+          LD_LIBRARY_PATH="$prefix/lib" ./digest/digest system.bin cpp.apxchol
+      - name: Load the module from libapxchol_julia_jll and solve
+        run: |
+          julia --color=yes -e '
+            using Pkg; Pkg.activate(temp=true)
+            Pkg.develop([PackageSpec(path=joinpath(Pkg.devdir(), "apxchol_jll")),
+                         PackageSpec(path=joinpath(Pkg.devdir(), "libapxchol_julia_jll"))])
+            Pkg.add("CxxWrap")
+            module Smoke
+                using CxxWrap
+                import libapxchol_julia_jll
+                @wrapmodule(() -> libapxchol_julia_jll.libapxchol_julia)
+                __init__() = @initcxx
+            end
+            println("apxchol ", String(Smoke.version()), " (", String(Smoke.git_sha()), ")")'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jll-tarballs
+          path: Yggdrasil/*/*/products/*.tar.gz
