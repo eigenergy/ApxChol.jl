@@ -30,6 +30,9 @@ and its result names.
   and `experimental=(; ...)` for apxchol's research controls.
 - `ApxChol.default_options()`, `ApxChol.device()` and
   `ApxChol.backend_available(:gpu)`.
+- A Documenter site with the README, a doctested example and the API
+  reference. CI runs JET, and TagBot and CompatHelper workflows prepare
+  registration in the General registry.
 - `CITATION.cff`, and a README section that credits apxchol and its authors
   and shows how to cite them.
 

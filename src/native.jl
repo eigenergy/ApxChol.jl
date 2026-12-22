@@ -63,15 +63,15 @@ function load_openmp()
     haskey(ENV, "KMP_GTID_MODE") || (ENV["KMP_GTID_MODE"] = "2")
     # The library's OpenMP runtime goes in first: two OpenMP runtimes in one
     # process can crash once a parallel region starts.
-    Libdl.dlopen(LLVMOpenMP_jll.libomp_path, Libdl.RTLD_LAZY | Libdl.RTLD_GLOBAL)
+    path = LLVMOpenMP_jll.libomp_path
+    path === nothing && error("LLVMOpenMP_jll has no libomp for this platform")
+    Libdl.dlopen(path, Libdl.RTLD_LAZY | Libdl.RTLD_GLOBAL)
     return nothing
 end
 
-"""
-The functions and types of wrapper/apxchol_jl.cpp and wrapper/detail.cpp. Every
-call takes raw pointers to arrays its caller has checked and roots. Long calls
-let other Julia threads collect garbage meanwhile.
-"""
+# The functions and types of wrapper/apxchol_jl.cpp and wrapper/detail.cpp. Every
+# call takes raw pointers to arrays its caller has checked and roots. Long calls
+# let other Julia threads collect garbage meanwhile.
 module Native
 
 using Libdl

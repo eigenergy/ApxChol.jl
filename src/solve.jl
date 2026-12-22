@@ -105,6 +105,18 @@ end
 
 # ── Solves ───────────────────────────────────────────────────────────────────
 
+# A function barrier: `out` is either the caller's array or the solver's
+# scratch vector, and each gets its own specialization, so no union is boxed.
+# Returns the call's seconds, iterations, residual and convergence, read from
+# the solver's result fields while its lock is still held.
+function native_solve!(out, ptr, S, rhs, guess, tol, iters)
+    out_owner, rhs_owner, guess_owner = owner(out), owner(rhs), owner(guess)
+    seconds = GC.@preserve out_owner rhs_owner guess_owner @native Native.solve(
+        ptr, pointer(rhs), pointer(out), pointer_or_null(guess), tol, iters,
+        pointer(S.iterations), pointer(S.residual), pointer(S.converged))
+    return seconds, Int(S.iterations[1]), S.residual[1], S.converged[1] == 1
+end
+
 """
     ApxChol.solve!(x, S::ApxCholSolver, b; x0=nothing, rtol=nothing, maxiter=nothing) -> SolveResult
     ApxChol.solve!(X, S::ApxCholSolver, B; x0=nothing, rtol=nothing, maxiter=nothing) -> BatchSolveResult
@@ -119,18 +131,6 @@ Dense `Float64` arrays with unit stride down each column, views included, are
 passed to apxchol in place, and a warmed-up vector `solve!` on them allocates
 nothing. Other arrays are converted.
 """
-# A function barrier: `out` is either the caller's array or the solver's
-# scratch vector, and each gets its own specialization, so no union is boxed.
-# Returns the call's seconds, iterations, residual and convergence, read from
-# the solver's result fields while its lock is still held.
-function native_solve!(out, ptr, S, rhs, guess, tol, iters)
-    out_owner, rhs_owner, guess_owner = owner(out), owner(rhs), owner(guess)
-    seconds = GC.@preserve out_owner rhs_owner guess_owner @native Native.solve(
-        ptr, pointer(rhs), pointer(out), pointer_or_null(guess), tol, iters,
-        pointer(S.iterations), pointer(S.residual), pointer(S.converged))
-    return seconds, Int(S.iterations[1]), S.residual[1], S.converged[1] == 1
-end
-
 function solve!(x::AbstractVector{Float64}, S::ApxCholSolver, b::AbstractVector{<:Real};
                 x0::Union{Nothing,AbstractVector{<:Real}}=nothing, rtol=nothing, maxiter=nothing)
     check_length(b, S.n, "b"); check_length(x, S.n, "x")
@@ -300,10 +300,12 @@ aspreconditioner(S::ApxCholSolver) = ApxCholPreconditioner(S)
 
 Base.size(P::ApxCholPreconditioner, d...) = size(P.solver, d...)
 Base.eltype(::Type{ApxCholPreconditioner}) = Float64
-LinearAlgebra.ldiv!(y::AbstractVecOrMat{Float64}, P::ApxCholPreconditioner,
-                    x::AbstractVecOrMat{<:Real}) = apply!(y, P.solver, x)
-LinearAlgebra.ldiv!(P::ApxCholPreconditioner, x::AbstractVecOrMat{Float64}) =
-    apply!(x, P.solver, x)
+LinearAlgebra.ldiv!(y::AbstractVector{Float64}, P::ApxCholPreconditioner,
+                    x::AbstractVector{<:Real}) = apply!(y, P.solver, x)
+LinearAlgebra.ldiv!(Y::AbstractMatrix{Float64}, P::ApxCholPreconditioner,
+                    X::AbstractMatrix{<:Real}) = apply!(Y, P.solver, X)
+LinearAlgebra.ldiv!(P::ApxCholPreconditioner, x::AbstractVector{Float64}) = apply!(x, P.solver, x)
+LinearAlgebra.ldiv!(P::ApxCholPreconditioner, X::AbstractMatrix{Float64}) = apply!(X, P.solver, X)
 Base.:\(P::ApxCholPreconditioner, x::AbstractVector{<:Real}) =
     apply!(Vector{Float64}(undef, length(x)), P.solver, x)
 Base.:\(P::ApxCholPreconditioner, X::AbstractMatrix{<:Real}) =
