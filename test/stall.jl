@@ -39,7 +39,7 @@ A = grid(500)
 b = [sin(0.37i) for i in 1:size(A, 1)]
 b .-= sum(b) / length(b)
 function long_calls()
-    S = ApxCholSolver(A; backend=:cpu, threads=1, keep_factor=true)
+    S = ApxCholSolver(A; backend=:cpu, num_threads=1)
     ApxChol.solve(S, b; rtol=1e-300, maxiter=1000)
     ApxChol.factor(S)
     close(S)

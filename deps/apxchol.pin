@@ -1,4 +1,4 @@
-# The apxchol revision this package builds: its installable C++ core
-# (cmake/core), which deps/apxchol_jl.cpp wraps with CxxWrap.
+# The apxchol revision this package builds until apxchol_jll is registered: its
+# installable C++ core (cmake/core), which wrapper/ binds with CxxWrap.
 repository=https://github.com/AlgOptGroup/apxchol.git
-revision=84dd0ac6e91f258b6b74d57be9e9ed26b319c4c4
+revision=be02a6062fc1de415b9912a09341d15c68a9216c
