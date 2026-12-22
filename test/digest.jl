@@ -57,7 +57,13 @@ end
                           "batch_residual $(hex(fnv1a(R.residual)))",
                           "apply_Z $(hex(fnv1a(Z)))", "loaded_x $(hex(fnv1a(loaded)))",
                           "copy_x $(hex(fnv1a(copied)))"], "\n")
-            cpp = readchomp(`$exe $input $(joinpath(dir, "cpp.apxchol"))`)
+            # The shared core records libomp by name only. Julia preloads the
+            # JLL's copy, and the C++ program finds it on its library path.
+            cmd = `$exe $input $(joinpath(dir, "cpp.apxchol"))`
+            Sys.islinux() && (cmd = addenv(cmd, "LD_LIBRARY_PATH" =>
+                join(filter(!isempty, [dirname(LLVMOpenMP_jll.libomp_path),
+                                       get(ENV, "LD_LIBRARY_PATH", "")]), ':')))
+            cpp = readchomp(cmd)
             for (j, c) in zip(split(julia, '\n'), split(cpp, '\n'))
                 @test j == c
             end
