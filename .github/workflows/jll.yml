@@ -61,9 +61,6 @@ jobs:
           revision=$(sed -n 's/^revision=//p' ApxChol.jl/deps/apxchol.pin)
           sed -i "s/be02a6062fc1de415b9912a09341d15c68a9216c/$revision/" Yggdrasil/A/apxchol/build_tarballs.jl
           sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" Yggdrasil/L/libapxchol_julia/build_tarballs.jl
-          # The new apxchol_jll is not registered: take it from the local deploy.
-          sed -i 's|Dependency("apxchol_jll"; compat="=[^"]*")|Dependency(PackageSpec(name="apxchol_jll", path=joinpath(Pkg.devdir(), "apxchol_jll")))|' \
-            Yggdrasil/L/libapxchol_julia/build_tarballs.jl
           grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/L/libapxchol_julia/build_tarballs.jl
       - name: Build apxchol_jll
         working-directory: Yggdrasil/A/apxchol
@@ -73,6 +70,13 @@ jobs:
           cd ~/.julia/dev/apxchol_jll
           git init -q && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm local
+          # The new apxchol_jll is not registered: the module's recipe takes it
+          # from the local deploy, by UUID and path.
+          uuid=$(sed -n 's/^uuid = "\(.*\)"$/\1/p' Project.toml)
+          cd "$GITHUB_WORKSPACE"
+          sed -i "s|Dependency(\"apxchol_jll\"; compat=\"=[^\"]*\")|Dependency(PackageSpec(name=\"apxchol_jll\", uuid=\"$uuid\", path=joinpath(Pkg.devdir(), \"apxchol_jll\")))|" \
+            Yggdrasil/L/libapxchol_julia/build_tarballs.jl
+          grep -n "apxchol_jll" Yggdrasil/L/libapxchol_julia/build_tarballs.jl
       - name: Build libapxchol_julia_jll
         working-directory: Yggdrasil/L/libapxchol_julia
         # Every Julia version the recipe supports, for this target.
