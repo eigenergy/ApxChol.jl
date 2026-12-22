@@ -124,6 +124,22 @@
         @test all(r -> r.converged, results)
     end
 
+    @testset "concurrent calls on one solver each get their own result" begin
+        A = grid_laplacian(30, 30; shift=0.01)
+        S = ApxCholSolver(A; num_threads=1)
+        b = ones(size(A, 1))
+        results = fetch.(map(1:64) do t
+            Threads.@spawn begin
+                budget = isodd(t) ? 1 : 200
+                (budget, ApxChol.solve!(zeros(size(A, 1)), S, b; maxiter=budget))
+            end
+        end)
+        @test all(((budget, r),) -> r.iterations <= budget, results)
+        @test all(((budget, r),) -> r.converged == (r.residual <= 1e-8), results)
+        @test all(((budget, r),) -> r.converged == (budget == 200), results)
+        close(S)
+    end
+
     @testset "one OpenMP runtime; thread limits are call-scoped" begin
         @test haskey(ENV, "KMP_GTID_MODE")
         before = omp_max_threads()

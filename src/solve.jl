@@ -121,11 +121,14 @@ nothing. Other arrays are converted.
 """
 # A function barrier: `out` is either the caller's array or the solver's
 # scratch vector, and each gets its own specialization, so no union is boxed.
+# Returns the call's seconds, iterations, residual and convergence, read from
+# the solver's result fields while its lock is still held.
 function native_solve!(out, ptr, S, rhs, guess, tol, iters)
     out_owner, rhs_owner, guess_owner = owner(out), owner(rhs), owner(guess)
-    return GC.@preserve out_owner rhs_owner guess_owner @native Native.solve(
+    seconds = GC.@preserve out_owner rhs_owner guess_owner @native Native.solve(
         ptr, pointer(rhs), pointer(out), pointer_or_null(guess), tol, iters,
         pointer(S.iterations), pointer(S.residual), pointer(S.converged))
+    return seconds, Int(S.iterations[1]), S.residual[1], S.converged[1] == 1
 end
 
 function solve!(x::AbstractVector{Float64}, S::ApxCholSolver, b::AbstractVector{<:Real};
@@ -135,16 +138,13 @@ function solve!(x::AbstractVector{Float64}, S::ApxCholSolver, b::AbstractVector{
     tol, iters = call_tol(rtol), call_maxiter(maxiter)
     rhs, guess = readable(b), readable(x0)
     direct = native(x) && !overlaps(x, rhs) && !overlaps(x, guess)
-    seconds = locked(S) do ptr
-        if direct
-            native_solve!(x, ptr, S, rhs, guess, tol, iters)
-        else
-            t = native_solve!(scratch!(S), ptr, S, rhs, guess, tol, iters)
-            copyto!(x, S.scratch)
-            t
-        end
+    seconds, iterations, residual, converged = locked(S) do ptr
+        direct && return native_solve!(x, ptr, S, rhs, guess, tol, iters)
+        outcome = native_solve!(scratch!(S), ptr, S, rhs, guess, tol, iters)
+        copyto!(x, S.scratch)
+        outcome
     end
-    return SolveResult(x, Int(S.iterations[1]), S.residual[1], S.converged[1] == 1, seconds)
+    return SolveResult(x, iterations, residual, converged, seconds)
 end
 
 function solve!(X::AbstractMatrix{Float64}, S::ApxCholSolver, B::AbstractMatrix{<:Real};
