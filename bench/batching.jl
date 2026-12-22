@@ -1,8 +1,8 @@
 # One native batched solve `ApxChol.solve(S, B)` against the column loop that
 # ApxChol.jl 0.4 ran (`solve!` once per column), on the same solver and
-# right-hand sides. Reports the median wall time of each over repetitions and
-# the ratio. A diagnostic of the binding: run it alone on an otherwise idle
-# machine.
+# right-hand sides. Reports the median wall time of each over interleaved
+# repetitions and the ratio. A diagnostic of the binding: run it alone on an
+# otherwise idle machine. Compare ratios, not absolute times, across runs.
 #
 #     julia --project=. bench/batching.jl [side] [num_threads]
 using ApxChol, LinearAlgebra, SparseArrays
@@ -28,9 +28,16 @@ function loop!(X, S, B)
     return X
 end
 
-function timed(f, repetitions)
-    f()                                                  # warm up
-    return median([(t = time_ns(); f(); (time_ns() - t) / 1e9) for _ in 1:repetitions])
+# Alternate the two variants run by run, so a change in machine load affects
+# both alike, and report the median of each.
+function timed(f, g, repetitions)
+    f(); g()                                             # warm up
+    tf = Float64[]; tg = Float64[]
+    for _ in 1:repetitions
+        t = time_ns(); f(); push!(tf, (time_ns() - t) / 1e9)
+        t = time_ns(); g(); push!(tg, (time_ns() - t) / 1e9)
+    end
+    return median(tf), median(tg)
 end
 
 side = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 300
@@ -46,8 +53,7 @@ for k in (1, 8, 32, 128)
     B = reduce(hcat, (normalize!(sin.(j .* (1:n) ./ n)) for j in 1:k))
     X = zeros(n, k)
     repetitions = k >= 32 ? 5 : 15
-    loop = timed(() -> loop!(X, S, B), repetitions)
-    batched = timed(() -> ApxChol.solve!(X, S, B), repetitions)
+    loop, batched = timed(() -> loop!(X, S, B), () -> ApxChol.solve!(X, S, B), repetitions)
     its = ApxChol.solve!(X, S, B).iterations
     println(rpad(k, 9), rpad(round(1e3 * loop; digits=2), 18), rpad(round(1e3 * batched; digits=2), 21),
             rpad(round(loop / batched; digits=2), 16), extrema(its))
