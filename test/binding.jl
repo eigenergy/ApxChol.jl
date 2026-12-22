@@ -1,38 +1,43 @@
 @testset "CxxWrap module and build checks" begin
-    @test ApxChol.STATUS == (:invalid_argument, :invalid_operator, :no_factor_values,
-                             :unsupported, :out_of_memory, :internal_error)
-    @test ApxChol.BACKENDS == (cpu=0, metal=1, auto=2)
+    @test ApxChol.BACKENDS == (auto=0, cpu=1, gpu=2)
+    @test ApxChol.STORAGES == (auto=0, float16=16, float32=32)
     @test ApxChol.SAMPLERS == (gks=0, trace_cycle=1)
     @test ApxChol.PARTITIONERS == (block_greedy=0, priority_greedy=1, baumann_kyng=2)
-    @test map(ApxChol.storage_code, (nothing, Float16, Float32)) == (0, 16, 32)
-    @test map(ApxChol.storage_type, (0, 16, 32)) == (nothing, Float16, Float32)
+    @test map(ApxChol.storage_code, (:auto, :float16, :float32, Float16, Float32)) ==
+          (0, 16, 32, 16, 32)
 
-    # apxchol::solve_options' defaults, in the order create_solver takes them.
-    d = ApxChol.DEFAULTS[]
-    @test (d.backend, d.tol, d.max_iter, d.seed, d.threads, d.sampler, d.partitioner,
-           d.keep_factor_values, d.degree_quantile, d.exact_clique_max_degree, d.omp_threshold,
-           d.factor_storage) == (2, 1e-8, 200, 42, 0, 0, 0, 0, -1.0, 0, 2000, 0)
-    @test length(ApxChol.Native.default_options()) == fieldcount(ApxChol.Options)
+    # apxchol's own defaults, read from a default-constructed solve_options.
+    d = ApxChol.default_options()
+    @test d == (backend=:auto, num_threads=0, seed=42, factor_storage=:auto,
+                drop_tolerance=1e-4, positive_offdiag_tolerance=0.25, verbose=false,
+                experimental=(;), rtol=1e-8, maxiter=200)
 
-    # Errors carry their status as a message prefix; CxxWrap's own pass through.
-    e = ApxChol.native_error(ErrorException("invalid_operator: not symmetric"))
-    @test e isa ApxCholError && e.status == :invalid_operator && e.message == "not symmetric"
+    # apxchol's two error classes; CxxWrap's own errors pass through.
+    e = ApxChol.native_error(ErrorException("[invalid_argument] apxchol: bad"))
+    @test e isa ArgumentError && e.msg == "apxchol: bad"
+    e = ApxChol.native_error(ErrorException("[runtime_error] device lost\nsecond line"))
+    @test e isa ApxCholError && e.message == "device lost\nsecond line"
     other = ErrorException("C++ object of type Solver was deleted")
     @test ApxChol.native_error(other) === other
-    @test ApxChol.native_error(ErrorException("success: no")) isa ErrorException
+    @test sprint(showerror, ApxCholError("x")) == "ApxCholError: x"
 
     info = ApxChol.build_info()
-    @test endswith(ApxChol.version(), "+" * first(info["apxchol_revision"], 7))
+    @test ApxChol.version() isa VersionNumber
+    @test ApxChol.version() == VersionNumber(String(ApxChol.Native.version()))
     @test info["apxchol_source"] != "pin" || info["apxchol_revision"] == ApxChol.pin_revision()
+    @test startswith(info["apxchol_revision"], String(ApxChol.Native.git_sha()))
     @test info["julia"] == "$(VERSION.major).$(VERSION.minor)"
+    @test ApxChol.Native.index_bits() == (32, 32)
     @test ApxChol.check_build() === nothing
-    @test ApxChol.openmp_enabled()
+    @test ApxChol.device() in (:metal, :cuda, :none)
     @test ApxChol.backend_available(:cpu) === true && ApxChol.backend_available(:auto) === true
-    @test ApxChol.backend_available(:metal) isa Bool
-    @test !ApxChol.backend_available(:cuda)
+    @test ApxChol.backend_available(:gpu) isa Bool
+    @test ApxChol.device() != :none || !ApxChol.backend_available(:gpu)
+    @test !ApxChol.backend_available(:metal) && !ApxChol.backend_available(:cuda)
     if VERSION >= v"1.11"
         @test all(s -> Base.ispublic(ApxChol, s),
-                  (:solve, :solve!, :apply!, :factor, :ordering, :stats, :options, :version))
-        @test !Base.isexported(ApxChol, :solve)
+                  (:solve, :solve!, :apply!, :factor, :stats, :options, :save, :load,
+                   :as_operator, :default_options, :version, :device))
+        @test !Base.isexported(ApxChol, :solve) && !Base.isexported(ApxChol, :load)
     end
 end

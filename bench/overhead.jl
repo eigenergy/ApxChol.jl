@@ -39,7 +39,7 @@ println("rows     repetitions  wall median (µs)  apxchol median (µs)  differen
 for side in (10, 100, 300)
     A = grid_laplacian(side, side; shift=0.01)
     n = size(A, 1)
-    S = ApxCholSolver(A; backend=:cpu, threads=1)
+    S = ApxCholSolver(A; backend=:cpu, num_threads=1)
     b = normalize!(collect(range(-1.0, 1.0; length=n)))
     x = zeros(n)
     repetitions = side == 300 ? 50 : 500

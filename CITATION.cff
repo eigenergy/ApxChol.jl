@@ -1,0 +1,70 @@
+cff-version: 1.2.0
+message: >-
+  ApxChol.jl binds apxchol. If you use it in published work, please cite
+  apxchol and the method papers it implements (the references below), as
+  apxchol's citing guide asks.
+title: "ApxChol.jl: Julia bindings for apxchol"
+type: software
+authors:
+  - family-names: Talkington
+    given-names: Samuel
+license: BSD-3-Clause
+repository-code: "https://github.com/eigenergy/ApxChol.jl"
+keywords:
+  - Julia
+  - Laplacian
+  - SDDM
+  - approximate Cholesky
+  - preconditioner
+preferred-citation:
+  type: software
+  title: "apxchol: scalable approximate Cholesky preconditioning for Laplacian and SDDM systems"
+  authors:
+    - family-names: Kulkov
+      given-names: Oleksandr
+    - family-names: Baumann
+      given-names: Yves
+    - family-names: Kyng
+      given-names: Rasmus
+  repository-code: "https://github.com/AlgOptGroup/apxchol"
+  url: "https://github.com/AlgOptGroup/apxchol"
+  license: BSD-3-Clause
+references:
+  - type: conference-paper
+    title: "Approximate Gaussian Elimination for Laplacians: Fast, Sparse, and Simple"
+    authors:
+      - family-names: Kyng
+        given-names: Rasmus
+      - family-names: Sachdeva
+        given-names: Sushant
+    collection-title: "2016 IEEE 57th Annual Symposium on Foundations of Computer Science (FOCS)"
+    start: 573
+    end: 582
+    year: 2016
+    doi: 10.1109/FOCS.2016.68
+  - type: article
+    title: "Robust and Practical Solution of Laplacian Equations by Approximate Elimination"
+    authors:
+      - family-names: Gao
+        given-names: Yuan
+      - family-names: Kyng
+        given-names: Rasmus
+      - family-names: Spielman
+        given-names: Daniel A.
+    year: 2023
+    url: "https://arxiv.org/abs/2303.00709"
+    identifiers:
+      - type: other
+        value: "arXiv:2303.00709"
+  - type: conference-paper
+    title: "A Framework for Parallelizing Approximate Gaussian Elimination"
+    authors:
+      - family-names: Baumann
+        given-names: Yves
+      - family-names: Kyng
+        given-names: Rasmus
+    collection-title: "Proceedings of the 36th ACM Symposium on Parallelism in Algorithms and Architectures (SPAA)"
+    start: 195
+    end: 206
+    year: 2024
+    doi: 10.1145/3626183.3659987
