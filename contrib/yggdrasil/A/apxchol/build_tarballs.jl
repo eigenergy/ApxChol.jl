@@ -48,8 +48,9 @@ cmake --install build
 install_license LICENSE
 """
 
-# apxchol's macOS archives target macOS 15.0.
-sources, script = require_macos_sdk("15.0", sources, script; deployment_target="15.0")
+# apxchol's macOS archives target macOS 15.0. It uses std::atomic_ref, which
+# needs the libc++ headers of the macOS 26 SDK.
+sources, script = require_macos_sdk("26.0", sources, script; deployment_target="15.0")
 
 # Linux x86_64/aarch64 (glibc) and Apple silicon first. apxchol needs C++23
 # (GCC 14), so only the cxx11 string ABI applies.

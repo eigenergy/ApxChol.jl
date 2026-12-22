@@ -24,9 +24,17 @@ concurrency:
 
 jobs:
   build:
+    # BinaryBuilder runs on x86_64 Linux and cross-compiles each target. Only
+    # the x86_64 Linux build can run its smoke tests on this runner.
+    name: ${{ matrix.target }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [x86_64-linux-gnu-cxx11, aarch64-linux-gnu-cxx11, aarch64-apple-darwin]
     env:
+      TARGET: ${{ matrix.target }}
       COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       BINARYBUILDER_AUTOMATIC_APPLE: 'true'
       BINARYBUILDER_RUNNER: privileged
@@ -59,7 +67,7 @@ jobs:
           grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/L/libapxchol_julia/build_tarballs.jl
       - name: Build apxchol_jll
         working-directory: Yggdrasil/A/apxchol
-        run: julia --color=yes build_tarballs.jl --verbose --deploy=local
+        run: julia --color=yes build_tarballs.jl --verbose --deploy=local "$TARGET"
       - name: Commit the local apxchol_jll so Pkg can add it by path
         run: |
           cd ~/.julia/dev/apxchol_jll
@@ -67,13 +75,20 @@ jobs:
           git -c user.name=ci -c user.email=ci@localhost commit -qm local
       - name: Build libapxchol_julia_jll
         working-directory: Yggdrasil/L/libapxchol_julia
-        run: julia --color=yes build_tarballs.jl --verbose --deploy=local
+        # Every Julia version the recipe supports, for this target.
+        run: |
+          targets=$(julia -e 'include("../../L/libjulia/common.jl")
+                              print(join(["$(ENV["TARGET"])-julia_version+$v"
+                                          for v in filter(>=(v"1.10"), julia_versions)], ","))')
+          echo "$targets"
+          julia --color=yes build_tarballs.jl --verbose --deploy=local "$targets"
       - name: Commit the local libapxchol_julia_jll
         run: |
           cd ~/.julia/dev/libapxchol_julia_jll
           git init -q && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm local
       - name: Run the C++ digest program against the Linux apxchol build
+        if: matrix.target == 'x86_64-linux-gnu-cxx11'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y g++-14
           prefix=$(julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.develop(path=joinpath(Pkg.devdir(), "apxchol_jll")); using apxchol_jll; print(apxchol_jll.artifact_dir)')
@@ -85,7 +100,8 @@ jobs:
                     W = sparse(I, J, 1.0, n, n); A = spdiagm(vec(sum(W; dims=2)) .+ 0.1) - W
                     open(io -> write(io, Int64[n, nnz(A), 1], A.colptr, A.rowval, A.nzval, ones(n)), "system.bin", "w")'
           LD_LIBRARY_PATH="$prefix/lib" ./digest/digest system.bin cpp.apxchol
-      - name: Load the module from libapxchol_julia_jll and solve
+      - name: Load the module from libapxchol_julia_jll
+        if: matrix.target == 'x86_64-linux-gnu-cxx11'
         run: |
           julia --color=yes -e '
             using Pkg; Pkg.activate(temp=true)
@@ -101,5 +117,5 @@ jobs:
             println("apxchol ", String(Smoke.version()), " (", String(Smoke.git_sha()), ")")'
       - uses: actions/upload-artifact@v4
         with:
-          name: jll-tarballs
+          name: jll-${{ matrix.target }}
           path: Yggdrasil/*/*/products/*.tar.gz

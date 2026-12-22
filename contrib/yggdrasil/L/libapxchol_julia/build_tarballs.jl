@@ -2,10 +2,8 @@
 # `julia build_tarballs.jl --help` to see a usage message.
 using BinaryBuilder, Pkg
 
-# needed for libjulia_platforms and julia_versions
+# needed for libjulia_platforms, julia_versions and require_macos_sdk
 include("../../L/libjulia/common.jl")
-const YGGDRASIL_DIR = "../.."
-include(joinpath(YGGDRASIL_DIR, "platforms", "macos_sdks.jl"))
 
 # The CxxWrap module of ApxChol.jl (its wrapper/ directory) over apxchol's
 # public C++ API, built per Julia version against libcxxwrap_julia.
@@ -41,7 +39,7 @@ cmake --install build
 install_license LICENSE
 """
 
-sources, script = require_macos_sdk("15.0", sources, script; deployment_target="15.0")
+sources, script = require_macos_sdk("26.0", sources, script; deployment_target="15.0")
 
 supported_julia_versions = filter(>=(v"1.10"), julia_versions)
 platforms = vcat(libjulia_platforms.(supported_julia_versions)...)
