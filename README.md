@@ -86,9 +86,9 @@ options.
 
 ApxChol.jl is not yet in Julia's General registry. Registration will follow
 apxchol 1.0.0, with binaries from Yggdrasil. Until then `Pkg.build` compiles
-apxchol from the revision in `deps/apxchol.pin`. It needs Linux or macOS,
-CMake 3.20 or later and a C++23 compiler (Apple Clang from Xcode 16, GCC 14 or
-later, or Clang 18 or later).
+apxchol from the revision in `deps/apxchol.pin`. It needs Julia 1.12 or later,
+Linux or macOS, CMake 3.20 or later and a C++23 compiler (Apple Clang from
+Xcode 16, GCC 14 or later, or Clang 18 or later).
 
 ```julia
 import Pkg

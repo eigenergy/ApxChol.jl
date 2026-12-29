@@ -32,12 +32,9 @@ include("options.jl")
 include("handles.jl")
 include("solve.jl")
 
-@static if VERSION >= v"1.11"
-    eval(Expr(:public, :solve, :solve!, :apply!, :aspreconditioner, :as_operator, :factor,
-              :stats, :options, :default_options, :save, :load, :version, :device,
-              :build_info, :backend_available, :max_threads, :SolveResult, :BatchSolveResult,
-              :ExportedFactor, :ApxCholPreconditioner))
-end
+public solve, solve!, apply!, aspreconditioner, as_operator, factor, stats, options,
+       default_options, save, load, version, device, build_info, backend_available,
+       max_threads, SolveResult, BatchSolveResult, ExportedFactor, ApxCholPreconditioner
 
 """
     ApxChol.version() -> VersionNumber

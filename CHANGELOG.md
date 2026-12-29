@@ -39,6 +39,10 @@ and its result names.
 
 ### Changed
 
+- **Breaking:** ApxChol.jl needs Julia 1.12 or later. apxchol needs the C++
+  runtime of GCC 14, which Julia bundles from 1.12. Julia 1.10 and 1.11 bundle
+  GCC 13's, so on Linux systems without a newer libstdc++ they cannot load
+  apxchol.
 - **Breaking:** `threads` is now `num_threads`, as in apxchol.
 - **Breaking:** `backend=:metal` is now `backend=:gpu`, as in apxchol.
   `ApxChol.device()` reports whether the GPU route is Metal or CUDA.

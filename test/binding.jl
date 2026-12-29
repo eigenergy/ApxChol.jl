@@ -34,10 +34,8 @@
     @test ApxChol.backend_available(:gpu) isa Bool
     @test ApxChol.device() != :none || !ApxChol.backend_available(:gpu)
     @test !ApxChol.backend_available(:metal) && !ApxChol.backend_available(:cuda)
-    if VERSION >= v"1.11"
-        @test all(s -> Base.ispublic(ApxChol, s),
-                  (:solve, :solve!, :apply!, :factor, :stats, :options, :save, :load,
-                   :as_operator, :default_options, :version, :device))
-        @test !Base.isexported(ApxChol, :solve) && !Base.isexported(ApxChol, :load)
-    end
+    @test all(s -> Base.ispublic(ApxChol, s),
+              (:solve, :solve!, :apply!, :factor, :stats, :options, :save, :load,
+               :as_operator, :default_options, :version, :device))
+    @test !Base.isexported(ApxChol, :solve) && !Base.isexported(ApxChol, :load)
 end
