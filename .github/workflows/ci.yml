@@ -101,9 +101,11 @@ jobs:
           for lib in deps/usr/lib/libjlapxchol.$ext deps/usr/lib/libapxchol_core.$ext; do
             if [ "$RUNNER_OS" = macOS ]; then deps=$(otool -L "$lib"); else deps=$(readelf -d "$lib"); fi
             echo "$deps"
-            [ "$(echo "$deps" | grep -ciE 'lib(g|i)?omp')" = 1 ] || { echo "$lib: expected one OpenMP library"; exit 1; }
-            ! echo "$deps" | grep -qi gomp
-            if [ "$RUNNER_OS" = macOS ]; then echo "$deps" | grep -q Metal.framework; fi
+            [ "$(grep -ciE 'lib(g|i)?omp' <<<"$deps")" = 1 ] || { echo "$lib: expected one OpenMP library"; exit 1; }
+            if grep -qi gomp <<<"$deps"; then echo "$lib: links libgomp"; exit 1; fi
+            if [ "$RUNNER_OS" = macOS ] && ! grep -q Metal.framework <<<"$deps"; then
+              echo "$lib: does not link Metal"; exit 1
+            fi
           done
       - name: Run the 9,241-bus regression
         run: |
