@@ -1,10 +1,11 @@
 name: jll
 
 # Builds contrib/yggdrasil's recipes with BinaryBuilder, as Yggdrasil's CI
-# would: apxchol_jll from the revision in deps/apxchol.pin, then
-# libapxchol_julia_jll from this commit against it. Then the C++ digest
-# program runs against the Linux apxchol build, and Julia loads the module
-# from the JLL. The tarballs are kept as workflow artifacts.
+# would: apxchol_jll from the revision in deps/apxchol.pin, then jlapxchol_jll
+# from this commit against it. Then the C++ digest program runs against the
+# Linux apxchol build, and Julia loads the module from the JLL, on the runner
+# and on Ubuntu 22.04, whose libstdc++ is older than apxchol needs. The
+# tarballs are kept as workflow artifacts.
 
 on:
   workflow_dispatch:
@@ -57,11 +58,12 @@ jobs:
         run: julia --color=yes -e 'using Pkg; Pkg.add(["BinaryBuilder", "BinaryBuilderBase"])'
       - name: Place the recipes, at the pin and this commit
         run: |
-          cp -r ApxChol.jl/contrib/yggdrasil/A ApxChol.jl/contrib/yggdrasil/L Yggdrasil/
+          cp -r ApxChol.jl/contrib/yggdrasil/A ApxChol.jl/contrib/yggdrasil/J Yggdrasil/
           revision=$(sed -n 's/^revision=//p' ApxChol.jl/deps/apxchol.pin)
-          sed -i "s/be02a6062fc1de415b9912a09341d15c68a9216c/$revision/" Yggdrasil/A/apxchol/build_tarballs.jl
-          sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" Yggdrasil/L/libapxchol_julia/build_tarballs.jl
-          grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/L/libapxchol_julia/build_tarballs.jl
+          sed -i -E "s/\"[0-9a-f]{40}\"/\"$revision\"/" Yggdrasil/A/apxchol/build_tarballs.jl
+          sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" Yggdrasil/J/jlapxchol/build_tarballs.jl
+          grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/J/jlapxchol/build_tarballs.jl
+          grep -q "$revision" Yggdrasil/A/apxchol/build_tarballs.jl
       - name: Build apxchol_jll
         working-directory: Yggdrasil/A/apxchol
         run: julia --color=yes build_tarballs.jl --verbose --deploy=local "$TARGET"
@@ -75,20 +77,20 @@ jobs:
           uuid=$(sed -n 's/^uuid = "\(.*\)"$/\1/p' Project.toml)
           cd "$GITHUB_WORKSPACE"
           sed -i "s|Dependency(\"apxchol_jll\"; compat=\"=[^\"]*\")|Dependency(PackageSpec(name=\"apxchol_jll\", uuid=\"$uuid\", path=joinpath(Pkg.devdir(), \"apxchol_jll\")))|" \
-            Yggdrasil/L/libapxchol_julia/build_tarballs.jl
-          grep -n "apxchol_jll" Yggdrasil/L/libapxchol_julia/build_tarballs.jl
-      - name: Build libapxchol_julia_jll
-        working-directory: Yggdrasil/L/libapxchol_julia
+            Yggdrasil/J/jlapxchol/build_tarballs.jl
+          grep -n "apxchol_jll" Yggdrasil/J/jlapxchol/build_tarballs.jl
+      - name: Build jlapxchol_jll
+        working-directory: Yggdrasil/J/jlapxchol
         # Every Julia version the recipe supports, for this target.
         run: |
           targets=$(julia -e 'include("../../L/libjulia/common.jl")
                               print(join(["$(ENV["TARGET"])-julia_version+$v"
-                                          for v in filter(>=(v"1.10"), julia_versions)], ","))')
+                                          for v in filter(>=(v"1.12"), julia_versions)], ","))')
           echo "$targets"
           julia --color=yes build_tarballs.jl --verbose --deploy=local "$targets"
-      - name: Commit the local libapxchol_julia_jll
+      - name: Commit the local jlapxchol_jll
         run: |
-          cd ~/.julia/dev/libapxchol_julia_jll
+          cd ~/.julia/dev/jlapxchol_jll
           git init -q && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm local
       - name: Run the C++ digest program against the Linux apxchol build
@@ -104,21 +106,38 @@ jobs:
                     W = sparse(I, J, 1.0, n, n); A = spdiagm(vec(sum(W; dims=2)) .+ 0.1) - W
                     open(io -> write(io, Int64[n, nnz(A), 1], A.colptr, A.rowval, A.nzval, ones(n)), "system.bin", "w")'
           LD_LIBRARY_PATH="$prefix/lib" ./digest/digest system.bin cpp.apxchol
-      - name: Load the module from libapxchol_julia_jll
+      - name: Load the module from jlapxchol_jll
         if: matrix.target == 'x86_64-linux-gnu-cxx11'
         run: |
-          julia --color=yes -e '
-            using Pkg; Pkg.activate(temp=true)
-            Pkg.develop([PackageSpec(path=joinpath(Pkg.devdir(), "apxchol_jll")),
-                         PackageSpec(path=joinpath(Pkg.devdir(), "libapxchol_julia_jll"))])
-            Pkg.add("CxxWrap")
-            module Smoke
-                using CxxWrap
-                import libapxchol_julia_jll
-                @wrapmodule(() -> libapxchol_julia_jll.libapxchol_julia)
-                __init__() = @initcxx
-            end
-            println("apxchol ", String(Smoke.version()), " (", String(Smoke.git_sha()), ")")'
+          cat > smoke.jl <<'EOF'
+          using Libdl, Pkg
+          Pkg.activate(temp=true)
+          Pkg.develop([PackageSpec(path=joinpath(Pkg.devdir(), "apxchol_jll")),
+                       PackageSpec(path=joinpath(Pkg.devdir(), "jlapxchol_jll"))])
+          Pkg.add("CxxWrap")
+          module Smoke
+              using CxxWrap
+              import jlapxchol_jll
+              @wrapmodule(() -> jlapxchol_jll.libjlapxchol)
+              __init__() = @initcxx
+          end
+          println("Julia ", VERSION, ": apxchol ", String(Smoke.version()), " (",
+                  String(Smoke.git_sha()), "), default tolerance ", Smoke.default_tol())
+          println("libstdc++: ", join(filter(contains("libstdc++"), Libdl.dllist()), ", "))
+          EOF
+          julia --color=yes smoke.jl
+      - name: Load the module on Ubuntu 22.04 with Julia 1.12
+        if: matrix.target == 'x86_64-linux-gnu-cxx11'
+        # Ubuntu 22.04's libstdc++ (GCC 12) lacks CXXABI_1.3.15, which apxchol
+        # needs. Julia 1.12 bundles GCC 14's and loads it instead.
+        run: |
+          bindir=$(dirname "$(readlink -f "$(which julia)")")
+          docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e JULIA_DEPOT_PATH="$HOME/.julia" \
+            -v "$(dirname "$bindir"):/opt/julia:ro" -v "$HOME/.julia:$HOME/.julia" \
+            -v "$PWD/smoke.jl:/smoke.jl:ro" ubuntu:22.04 bash -c '
+              grep -q CXXABI_1.3.15 /usr/lib/x86_64-linux-gnu/libstdc++.so.6 &&
+                { echo "this libstdc++ already has CXXABI_1.3.15"; exit 1; }
+              /opt/julia/bin/julia --color=yes /smoke.jl'
       - uses: actions/upload-artifact@v4
         with:
           name: jll-${{ matrix.target }}

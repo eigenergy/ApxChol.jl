@@ -8,7 +8,7 @@ include(joinpath(YGGDRASIL_DIR, "platforms", "macos_sdks.jl"))
 # apxchol: parallel approximate-Cholesky PCG for Laplacian and SDDM systems,
 # by Oleksandr Kulkov, Yves Baumann and Rasmus Kyng (ETH Zürich).
 # The shared C++ core (cmake/core), portable code, default 32-bit indices.
-# It has a C++ API only, so consumers (libapxchol_julia_jll) pin the exact
+# It has a C++ API only, so consumers (jlapxchol_jll) pin the exact
 # version.
 name = "apxchol"
 version = v"0.3.0"    # DRAFT: becomes v"1.0.0" with the v1.0.0 tag's commit
@@ -16,7 +16,7 @@ version = v"0.3.0"    # DRAFT: becomes v"1.0.0" with the v1.0.0 tag's commit
 sources = [
     # jll.yml substitutes the revision in deps/apxchol.pin.
     GitSource("https://github.com/AlgOptGroup/apxchol.git",
-              "be02a6062fc1de415b9912a09341d15c68a9216c"),
+              "e498de62e6b80d82e2f6e22c1ea78e33149c41d7"),
 ]
 
 script = raw"""
@@ -83,5 +83,8 @@ dependencies = [
     HostBuildDependency("CMake_jll"),
 ]
 
+# apxchol is C++23 and builds with GCC 14, as its own CI and SDK archives do.
+# The library then needs GCC 14's libstdc++ (CXXABI_1.3.15), which Julia
+# bundles from 1.12.
 build_tarballs(ARGS, name, version, sources, script, platforms, products, dependencies;
-               julia_compat="1.10", preferred_gcc_version=v"14", preferred_llvm_version=v"17")
+               julia_compat="1.12", preferred_gcc_version=v"14", preferred_llvm_version=v"17")

@@ -7,7 +7,7 @@ include("../../L/libjulia/common.jl")
 
 # The CxxWrap module of ApxChol.jl (its wrapper/ directory) over apxchol's
 # public C++ API, built per Julia version against libcxxwrap_julia.
-name = "libapxchol_julia"
+name = "jlapxchol"
 version = v"0.5.0"
 
 sources = [
@@ -41,14 +41,15 @@ install_license LICENSE
 
 sources, script = require_macos_sdk("26.0", sources, script; deployment_target="15.0")
 
-supported_julia_versions = filter(>=(v"1.10"), julia_versions)
+# apxchol needs GCC 14's libstdc++ (CXXABI_1.3.15), which Julia bundles from 1.12.
+supported_julia_versions = filter(>=(v"1.12"), julia_versions)
 platforms = vcat(libjulia_platforms.(supported_julia_versions)...)
 filter!(p -> (Sys.islinux(p) && libc(p) == "glibc" && arch(p) in ("x86_64", "aarch64")) ||
              (Sys.isapple(p) && arch(p) == "aarch64"), platforms)
 platforms = filter(p -> cxxstring_abi(p) != "cxx03", expand_cxxstring_abis(platforms))
 
 products = [
-    LibraryProduct("libapxchol_julia", :libapxchol_julia),
+    LibraryProduct("libjlapxchol", :libjlapxchol),
 ]
 
 dependencies = [
