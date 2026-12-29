@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           if [ "$RUNNER_OS" = macOS ]; then ext=dylib; else ext=so; fi
-          for lib in deps/usr/lib/libapxchol_julia.$ext deps/usr/lib/libapxchol_core.$ext; do
+          for lib in deps/usr/lib/libjlapxchol.$ext deps/usr/lib/libapxchol_core.$ext; do
             if [ "$RUNNER_OS" = macOS ]; then deps=$(otool -L "$lib"); else deps=$(readelf -d "$lib"); fi
             echo "$deps"
             [ "$(echo "$deps" | grep -ciE 'lib(g|i)?omp')" = 1 ] || { echo "$lib: expected one OpenMP library"; exit 1; }

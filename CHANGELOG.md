@@ -67,7 +67,7 @@ and its result names.
 - `factor_storage` takes `:auto`, `:float16`, `:float32`, `Float16` or
   `Float32`.
 - The native module moved from `deps/` to `wrapper/` and is named
-  `libapxchol_julia`. The build no longer downloads Eigen.
+  `libjlapxchol`. The build no longer downloads Eigen.
 - ApxChol.jl moves from the MIT license to the BSD 3-Clause license, the
   license apxchol uses. `THIRD_PARTY_NOTICES.md` is gone, and apxchol's own
   license ships with every apxchol build.

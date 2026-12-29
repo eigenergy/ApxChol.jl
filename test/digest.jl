@@ -17,7 +17,7 @@ function build_digest(dir)
     build = joinpath(dir, "build")
     run(pipeline(`$cmake -S $(joinpath(@__DIR__, "digest")) -B $build -DCMAKE_BUILD_TYPE=Release
                   -DCMAKE_CXX_COMPILER=$(info["compiler"])
-                  -DCMAKE_PREFIX_PATH=$(dirname(dirname(ApxChol.libapxchol_julia)))
+                  -DCMAKE_PREFIX_PATH=$(dirname(dirname(ApxChol.libjlapxchol)))
                   -DOpenMP_CXX_FLAGS=$omp -DOpenMP_CXX_LIB_NAMES=omp
                   -DOpenMP_omp_LIBRARY=$(LLVMOpenMP_jll.libomp_path)
                   -DOpenMP_CXX_INCLUDE_DIR=$(joinpath(LLVMOpenMP_jll.artifact_dir, "include"))`;

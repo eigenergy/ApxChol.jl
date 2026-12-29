@@ -1,9 +1,8 @@
 # The CxxWrap module wrapper/ builds, checked against this Julia and the
 # runtimes it was built with, and apxchol's two error classes.
 
-const libapxchol_julia = normpath(joinpath(@__DIR__, "..", "deps", "usr", "lib",
-                                           Sys.isapple() ? "libapxchol_julia.dylib" :
-                                                           "libapxchol_julia.so"))
+const libjlapxchol = normpath(joinpath(@__DIR__, "..", "deps", "usr", "lib",
+                                       Sys.isapple() ? "libjlapxchol.dylib" : "libjlapxchol.so"))
 const build_info_path = normpath(joinpath(@__DIR__, "..", "deps", "usr", "build_info.txt"))
 
 """
@@ -34,7 +33,7 @@ same_file(a, b) = ispath(a) && ispath(b) && realpath(a) == realpath(b)
 # CxxWrap opens it, when precompiling and at load.
 function check_build()
     rebuild = "run `import Pkg; Pkg.build(\"ApxChol\")`"
-    isfile(libapxchol_julia) || error("ApxChol is not built; $rebuild")
+    isfile(libjlapxchol) || error("ApxChol is not built; $rebuild")
     info = build_info()
     built_julia, julia = get(info, "julia", "unknown"), "$(VERSION.major).$(VERSION.minor)"
     built_julia == julia ||
@@ -81,7 +80,7 @@ import ..ApxChol
 ApxChol.check_build()
 # Resolve CxxWrap template caches from the already-loaded runtime. Deep binding
 # makes a Clang-built ELF module prefer its own, uninitialized weak definitions.
-@wrapmodule(() -> ApxChol.libapxchol_julia, :define_julia_module, Libdl.RTLD_LAZY)
+@wrapmodule(() -> ApxChol.libjlapxchol, :define_julia_module, Libdl.RTLD_LAZY)
 
 function __init__()
     ApxChol.check_build()

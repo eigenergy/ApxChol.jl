@@ -1,8 +1,8 @@
-# Builds deps/usr/lib/libapxchol_julia, the CxxWrap module in wrapper/, for the
+# Builds deps/usr/lib/libjlapxchol, the CxxWrap module in wrapper/, for the
 # running Julia: installs the C++ core of the apxchol revision in
 # deps/apxchol.pin (or ENV["APXCHOL_SOURCE_DIR"]) into deps/usr, then builds the
 # module against it, both against LLVMOpenMP_jll's libomp. This source build
-# serves until apxchol_jll and libapxchol_julia_jll are registered.
+# serves until apxchol_jll and jlapxchol_jll are registered.
 using CxxWrap
 using LLVMOpenMP_jll
 
@@ -89,8 +89,8 @@ run(`$cmake -S $(joinpath(DEPS, "..", "wrapper")) -B $glue $ninja -DCMAKE_BUILD_
 run(`$cmake --build $glue --config Release --parallel`)
 run(`$cmake --install $glue --config Release`)
 
-library = joinpath(prefix, "lib", Sys.isapple() ? "libapxchol_julia.dylib" : "libapxchol_julia.so")
-isfile(library) || error("libapxchol_julia was not installed at $library")
+library = joinpath(prefix, "lib", Sys.isapple() ? "libjlapxchol.dylib" : "libjlapxchol.so")
+isfile(library) || error("libjlapxchol was not installed at $library")
 cache = readlines(joinpath(glue, "CMakeCache.txt"))
 compiler_line = findfirst(l -> startswith(l, "CMAKE_CXX_COMPILER:"), cache)
 compiler = compiler_line === nothing ? "unknown" : split(cache[compiler_line], '='; limit=2)[2]
