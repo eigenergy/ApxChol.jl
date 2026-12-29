@@ -52,6 +52,19 @@
         @test ApxCholSolver(A) \ b ≈ A \ b rtol = 1e-7
     end
 
+    @testset "one-call Laplacian solve (apxchol's one-shot)" begin
+        # On CPU-only builds apxchol can first eliminate the grid's vertices
+        # with at most five neighbors, so PCG may take no iterations at all.
+        A = grid_laplacian(40, 30)
+        b = compatible_rhs(size(A, 1))
+        r = ApxChol.solve(A, b; rtol=1e-8, num_threads=2)
+        @test r.converged && r.residual < 1e-8
+        @test abs(r.residual - relres(A, r.x, b)) <= residual_rounding(A, r.x, b)
+        @test abs(sum(r.x)) < 1e-10 * norm(r.x, 1)
+        @test ApxChol.solve(A, b; rtol=1e-8, x0=zeros(size(A, 1))).converged
+        @test_throws DimensionMismatch ApxChol.solve(A, b[1:end-1])
+    end
+
     @testset "input types: Int32 indices, Float32 values, symmetric wrappers" begin
         A = grid_laplacian(17, 11; shift=0.02)
         b = compatible_rhs(size(A, 1)) .+ 0.1

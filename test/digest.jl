@@ -48,6 +48,9 @@ end
             ApxChol.save(path, S)
             loaded = ApxChol.solve(ApxChol.load(path; backend=:cpu, num_threads=1), B[:, 1]).x
             copied = ApxChol.solve(copy(S), B[:, 1]).x
+            once = ApxChol.solve(A, B[:, 1]; backend=:cpu, num_threads=1, seed=7,
+                                 factor_storage=Float32)
+            @info "One-shot solve: $(once.iterations) iterations, the solver's $(r.iterations)" shift
             julia = join(["colptr $(hex(fnv1a(f.G.colptr)))", "rowval $(hex(fnv1a(f.G.rowval)))",
                           "nzval $(hex(fnv1a(f.G.nzval)))", "perm $(hex(fnv1a(invperm(f.p))))",
                           "x $(hex(fnv1a(r.x)))", "iterations $(r.iterations)",
@@ -56,7 +59,9 @@ end
                           "batch_iterations $(hex(fnv1a(Vector{Int64}(R.iterations))))",
                           "batch_residual $(hex(fnv1a(R.residual)))",
                           "apply_Z $(hex(fnv1a(Z)))", "loaded_x $(hex(fnv1a(loaded)))",
-                          "copy_x $(hex(fnv1a(copied)))"], "\n")
+                          "copy_x $(hex(fnv1a(copied)))", "once_x $(hex(fnv1a(once.x)))",
+                          "once_iterations $(once.iterations)",
+                          "once_residual $(hex(reinterpret(UInt64, once.residual)))"], "\n")
             # The shared core records libomp by name only. Julia preloads the
             # JLL's copy, and the C++ program finds it on its library path.
             cmd = `$exe $input $(joinpath(dir, "cpp.apxchol"))`
@@ -64,6 +69,7 @@ end
                 join(filter(!isempty, [dirname(LLVMOpenMP_jll.libomp_path),
                                        get(ENV, "LD_LIBRARY_PATH", "")]), ':')))
             cpp = readchomp(cmd)
+            @test length(split(julia, '\n')) == length(split(cpp, '\n'))
             for (j, c) in zip(split(julia, '\n'), split(cpp, '\n'))
                 @test j == c
             end

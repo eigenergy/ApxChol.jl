@@ -15,6 +15,7 @@
 #include "detail.h"
 #include "guarded.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -24,6 +25,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <utility>
 
 #include <omp.h>
 
@@ -142,6 +144,26 @@ double solve(apxchol::solver& s, const double* b, double* x, const double* x0, d
     const apxchol::solve_result r =
         s.solve(vec(b, n), std::span<double>(x, static_cast<std::size_t>(n)), tol, max_iter,
                 x0 == nullptr ? std::span<const double>() : vec(x0, n));
+    *iterations = r.iterations;
+    *residual = r.residual;
+    *converged = r.converged ? 1 : 0;
+    return r.solve_seconds;
+}
+
+/// apxchol's one-shot solve: setup and one right-hand side in a single call,
+/// which on CPU-only builds can first reduce a Laplacian (apxchol #199). Writes
+/// x and the iterations, residual and convergence; returns the solve seconds.
+template <class Index>
+double solve_once(std::int64_t n, std::int64_t nnz, const Index* colptr, const Index* rowval,
+                  const double* values, const double* b, double* x, const double* x0,
+                  double tol, std::int32_t max_iter, const apxchol::solve_options& opts,
+                  std::int64_t* iterations, double* residual, std::int32_t* converged) {
+    const apxchol::solve_result r =
+        apxchol::solve(csc(n, nnz, colptr, rowval, values), vec(b, n), tol, max_iter,
+                       x0 == nullptr ? std::span<const double>() : vec(x0, n), opts);
+    if (std::cmp_not_equal(r.x.size(), n))
+        throw std::runtime_error("apxchol returned a solution of the wrong length");
+    std::copy(r.x.begin(), r.x.end(), x);
     *iterations = r.iterations;
     *residual = r.residual;
     *converged = r.converged ? 1 : 0;
@@ -311,6 +333,17 @@ JLCXX_MODULE define_julia_module(jlcxx::Module& mod) {
                                const solve_options& opts) {                                       \
         const gc_safe_region region;                                                               \
         return guarded([&] { return factorize(n, nnz, colptr, rowval, values, opts); });           \
+    });                                                                                            \
+    mod.method("solve_once", [](std::int64_t n, std::int64_t nnz, const Index* colptr,             \
+                                const Index* rowval, const double* values, const double* b,       \
+                                double* x, const double* x0, double tol, std::int32_t max_iter,   \
+                                const solve_options& opts, std::int64_t* iterations,              \
+                                double* residual, std::int32_t* converged) {                      \
+        const gc_safe_region region;                                                               \
+        return guarded([&] {                                                                       \
+            return solve_once(n, nnz, colptr, rowval, values, b, x, x0, tol, max_iter, opts,       \
+                              iterations, residual, converged);                                    \
+        });                                                                                        \
     });
     APXCHOL_JL_CREATE(std::int32_t)
     APXCHOL_JL_CREATE(std::int64_t)

@@ -2,14 +2,16 @@
 // installed C++ core, without ApxChol.jl's module) and the options the Julia
 // test uses, and prints FNV-1a digests of the installed factor (structure and
 // values), of a single solve, a native batched solve, a matrix preconditioner
-// application, a solve after save and load, and a solve on a solver copy, so
-// the Julia binding can be compared with apxchol's own C++ byte for byte.
+// application, a solve after save and load, a solve on a solver copy and
+// apxchol's one-shot solve, so the Julia binding can be compared with
+// apxchol's own C++ byte for byte.
 #include <apxchol/solver/solve.h>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -110,5 +112,14 @@ int main(int argc, char** argv) {
 
     apxchol::solver copied(s);
     print_digest("copy_x", copied.solve(b).x);
+
+    // The one-shot solve, which on CPU-only builds can reduce a Laplacian first.
+    const apxchol::solve_result once =
+        apxchol::solve(apxchol::csc_view64{n, colptr, rowval, nzval}, b, std::nullopt,
+                       std::nullopt, {}, so);
+    std::memcpy(&residual, &once.residual, sizeof residual);
+    print_digest("once_x", once.x);
+    std::printf("once_iterations %lld\nonce_residual %016llx\n",
+                static_cast<long long>(once.iterations), static_cast<unsigned long long>(residual));
     return 0;
 }

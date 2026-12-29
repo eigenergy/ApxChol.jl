@@ -26,6 +26,10 @@ and its result names.
 - The one-call `ApxChol.solve(A, B)` uses apxchol's trace-cycle sampler from
   16 right-hand-side columns (8 on Metal), as apxchol's other one-call entry
   points do.
+- The one-call `ApxChol.solve(A, b)` with a vector `b` is apxchol's one-shot
+  C++ solve. On CPU-only builds, without an initial guess, it can first
+  eliminate the vertices of a Laplacian with at most five neighbors
+  (AlgOptGroup/apxchol#199).
 - New keywords `drop_tolerance`, `positive_offdiag_tolerance` and `verbose`,
   and `experimental=(; ...)` for apxchol's research controls.
 - `ApxChol.default_options()`, `ApxChol.device()` and

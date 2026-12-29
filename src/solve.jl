@@ -182,24 +182,49 @@ end
 Solve with an existing solver, or factorize `A` for one solve with the
 keywords of [`ApxCholSolver`](@ref). Non-convergence is reported, not thrown.
 
-A one-call solve follows apxchol's rule for one-call entry points (Python
-`apxchol.solve`, MATLAB/Octave `apxchol_solve`, the CLI's `--rhs`): with many
-right-hand-side columns the factor uses the trace-cycle sampler, which costs
-more setup but fewer iterations per column. That is from 16 columns when the
-backend predicted before the matrix is checked is the CPU or CUDA, and from 8
-on Metal. An `experimental=(; sampler=...)` keyword overrides it.
+A one-call solve with a vector `b` is apxchol's one-shot C++ `apxchol::solve`.
+On CPU-only builds, without `x0`, it can first eliminate the vertices with at
+most five neighbors from a Laplacian and solve the smaller system. apxchol
+checks the recovered solution against the original equations, and that
+solution can meet the tolerance without any PCG iterations.
+
+A one-call solve with a matrix `B` follows apxchol's rule for one-call entry
+points (Python `apxchol.solve`, MATLAB/Octave `apxchol_solve`, the CLI's
+`--rhs`): with many right-hand-side columns the factor uses the trace-cycle
+sampler, which costs more setup but fewer iterations per column. That is from
+16 columns when the backend predicted before the matrix is checked is the CPU
+or CUDA, and from 8 on Metal. An `experimental=(; sampler=...)` keyword
+overrides it.
 """
 solve(S::ApxCholSolver, b::AbstractVector{<:Real}; kwargs...) =
     solve!(Vector{Float64}(undef, S.n), S, b; kwargs...)
 solve(S::ApxCholSolver, B::AbstractMatrix{<:Real}; kwargs...) =
     solve!(Matrix{Float64}(undef, size(B)), S, B; kwargs...)
-function solve(A::Operator, b::AbstractVecOrMat{<:Real}; x0=nothing, rtol=nothing,
+function solve(A::Operator, b::AbstractVector{<:Real}; x0=nothing, rtol=nothing,
                maxiter=nothing, kwargs...)
     o = make_options(; kwargs...)
-    haskey(o.experimental, :sampler) || @native Native.choose_sampler!(o.native, size(b, 2))
+    M = csc_arrays(A)
+    check_length(b, M.n, "b")
+    x0 === nothing || check_length(x0, M.n, "x0")
+    tol, iters = call_tol(rtol), call_maxiter(maxiter)
+    rhs, guess = readable(b), readable(x0)
+    x = Vector{Float64}(undef, M.n)
+    iterations, residual, converged = zeros(Int64, 1), zeros(1), zeros(Int32, 1)
+    rhs_owner, guess_owner = owner(rhs), owner(guess)
+    seconds = with_csc(M) do n, nnz, colptr, rowval, nzval
+        GC.@preserve x rhs_owner guess_owner @native Native.solve_once(
+            n, nnz, colptr, rowval, nzval, pointer(rhs), pointer(x), pointer_or_null(guess),
+            tol, iters, o.native, pointer(iterations), pointer(residual), pointer(converged))
+    end
+    return SolveResult(x, Int(iterations[1]), residual[1], converged[1] == 1, seconds)
+end
+function solve(A::Operator, B::AbstractMatrix{<:Real}; x0=nothing, rtol=nothing,
+               maxiter=nothing, kwargs...)
+    o = make_options(; kwargs...)
+    haskey(o.experimental, :sampler) || @native Native.choose_sampler!(o.native, size(B, 2))
     S = create_solver(A, NO_FACTOR, o)
     try
-        return solve(S, b; x0, rtol, maxiter)
+        return solve(S, B; x0, rtol, maxiter)
     finally
         close(S)
     end
