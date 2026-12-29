@@ -52,8 +52,8 @@ function main(path::String)
 
     # The settings this regression has always used (not the library defaults).
     for threads in (1, 2, 4, 8)
-        solver = ApxCholSolver(matrix; rtol=1e-8, maxiter=1000, seed=7, threads=threads)
-        result = ApxChol.solve(solver, rhs)
+        solver = ApxCholSolver(matrix; seed=7, num_threads=threads)
+        result = ApxChol.solve(solver, rhs; rtol=1e-8, maxiter=1000)
         residual = norm(matrix * result.x - rhs) / norm(rhs)
         result.converged || error("$threads-thread solve did not converge")
         residual <= 1e-8 || error("$threads-thread residual $residual exceeds 1e-8")

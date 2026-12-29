@@ -2,18 +2,21 @@
     @testset "warmed solves and applications allocate nothing" begin
         A = grid_laplacian(20, 20; shift=0.01)
         n = size(A, 1)
-        S = ApxCholSolver(A; threads=1)
+        S = ApxCholSolver(A; num_threads=1)
         P = ApxChol.aspreconditioner(S)
         b = compatible_rhs(n) .+ 0.1
         x = zeros(n); z = zeros(n)
-        B = hcat(b, b); X = zeros(n, 2)
+        B = hcat(b, b); X = zeros(n, 2); Z = zeros(n, 2)
         solve_vector(x, S, b) = @allocated ApxChol.solve!(x, S, b)
         solve_column(X, S, B) = @allocated ApxChol.solve!(view(X, :, 2), S, view(B, :, 1))
         divide(x, S, b) = @allocated ldiv!(x, S, b)
         apply(z, S, b) = @allocated ApxChol.apply!(z, S, b)
         precondition(z, P, b) = @allocated ldiv!(z, P, b)
+        in_place(z, P) = @allocated ldiv!(P, z)
+        apply_matrix(Z, S, B) = @allocated ApxChol.apply!(Z, S, B)
         for (f, args) in ((solve_vector, (x, S, b)), (solve_column, (X, S, B)), (divide, (x, S, b)),
-                          (apply, (z, S, b)), (precondition, (z, P, b)))
+                          (apply, (z, S, b)), (precondition, (z, P, b)), (in_place, (z, P)),
+                          (apply_matrix, (Z, S, B)))
             f(args...)
             @test f(args...) == 0
         end
@@ -44,18 +47,18 @@
     @testset "factor reads overlap; close waits for them" begin
         A = grid_laplacian(25, 25; shift=0.05)
         b = ones(size(A, 1))
-        F = ApxCholFactor(A; threads=1)
-        reference = ApxChol.solve(ApxCholSolver(A, F; threads=1), b).x
+        F = ApxCholFactor(A; num_threads=1)
+        reference = ApxChol.solve(ApxCholSolver(A, F; num_threads=1), b).x
         solved = fetch.(map(1:4) do _
-            Threads.@spawn bits(ApxChol.solve(ApxCholSolver(A, F; threads=1), b).x)
+            Threads.@spawn bits(ApxChol.solve(ApxCholSolver(A, F; num_threads=1), b).x)
         end)
         @test all(==(bits(reference)), solved)
         for _ in 1:20
-            G = ApxCholFactor(A; threads=1)
+            G = ApxCholFactor(A; num_threads=1)
             outcomes = fetch.(map(1:6) do t
                 Threads.@spawn begin
                     t == 1 && (sleep(0.001); close(G); return :closer)
-                    e = caught(() -> ApxChol.solve(ApxCholSolver(A, G; threads=1), b))
+                    e = caught(() -> ApxChol.solve(ApxCholSolver(A, G; num_threads=1), b))
                     e === nothing ? :adopted : e isa InvalidStateException ? :closed : e
                 end
             end)
@@ -85,13 +88,13 @@
         end
     end
 
-    @testset "error messages are read under the solver's lock" begin
-        S = ApxCholSolver(sparse([3.0 -1.0; -1.0 2.0]); threads=1)
+    @testset "errors from concurrent calls keep their own messages" begin
+        S = ApxCholSolver(sparse([3.0 -1.0; -1.0 2.0]); num_threads=1)
         tasks = map(1:8) do i
             Threads.@spawn begin
                 e = caught(() -> iseven(i) ? ApxChol.solve(S, [NaN, 0.0]) :
                                              ApxChol.solve(S, [1.0, 4.0]; rtol=0.0))
-                e isa ApxCholError && occursin(iseven(i) ? "non-finite" : "tol", e.message)
+                e isa ArgumentError && occursin(iseven(i) ? "finite" : "tol", e.msg)
             end
         end
         @test all(fetch.(tasks))
@@ -100,7 +103,7 @@
     @testset "partially overlapping arrays are copied, exact aliases are not" begin
         A = grid_laplacian(10, 10; shift=0.02)
         n = size(A, 1)
-        S = ApxCholSolver(A; threads=1)
+        S = ApxCholSolver(A; num_threads=1)
         b = compatible_rhs(n) .+ 0.2
         reference = ApxChol.solve(S, b).x
         v = vcat(b, 0.0)
@@ -114,11 +117,27 @@
         A = grid_laplacian(16, 16)
         results = Vector{Any}(undef, 4)
         Threads.@threads for t in 1:4
-            S = ApxCholSolver(A; threads=1)
+            S = ApxCholSolver(A; num_threads=1)
             results[t] = ApxChol.solve(S, compatible_rhs(size(A, 1); salt=t))
             close(S)
         end
         @test all(r -> r.converged, results)
+    end
+
+    @testset "concurrent calls on one solver each get their own result" begin
+        A = grid_laplacian(30, 30; shift=0.01)
+        S = ApxCholSolver(A; num_threads=1)
+        b = ones(size(A, 1))
+        results = fetch.(map(1:64) do t
+            Threads.@spawn begin
+                budget = isodd(t) ? 1 : 200
+                (budget, ApxChol.solve!(zeros(size(A, 1)), S, b; maxiter=budget))
+            end
+        end)
+        @test all(((budget, r),) -> r.iterations <= budget, results)
+        @test all(((budget, r),) -> r.converged == (r.residual <= 1e-8), results)
+        @test all(((budget, r),) -> r.converged == (budget == 200), results)
+        close(S)
     end
 
     @testset "one OpenMP runtime; thread limits are call-scoped" begin
@@ -126,10 +145,11 @@
         before = omp_max_threads()
         omp_set_threads(3)
         @test ApxChol.max_threads() == 3
-        S = ApxCholSolver(grid_laplacian(70, 70); threads=2)
-        @test ApxChol.stats(S).setup_max_threads == 2
+        S = ApxCholSolver(grid_laplacian(70, 70); num_threads=2)
         @test omp_max_threads() == 3
         @test ApxChol.solve(S, compatible_rhs(4900)).converged
+        @test omp_max_threads() == 3
+        ApxCholFactor(grid_laplacian(70, 70); num_threads=2)
         @test omp_max_threads() == 3
         omp_set_threads(before)
         # Julia may load its private libgomp (Linux, Julia 1.13); every other

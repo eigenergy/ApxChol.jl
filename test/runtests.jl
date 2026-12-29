@@ -1,5 +1,5 @@
 using ApxChol
-using ApxChol: ApxCholPreconditioner, BlockSolveResult, ExportedFactor, SolveResult
+using ApxChol: ApxCholPreconditioner, BatchSolveResult, ExportedFactor, SolveResult
 using Aqua
 using Krylov
 using LLVMOpenMP_jll
@@ -64,13 +64,15 @@ caught(f) = try f(); nothing catch e; e end
 @testset "ApxChol" begin
     include("binding.jl")
     include("solve.jl")
+    include("batch.jl")
     include("factor.jl")
+    include("archive.jl")
     include("safety.jl")
     include("boundary.jl")
-    if ApxChol.backend_available(:metal)
-        include("metal.jl")
+    if ApxChol.backend_available(:gpu)
+        include("gpu.jl")
     else
-        @info "Metal unavailable in this build or on this machine; skipping test/metal.jl"
+        @info "No usable GPU in this build or on this machine, so test/gpu.jl is skipped"
     end
     include("digest.jl")
     include("aqua.jl")

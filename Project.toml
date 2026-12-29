@@ -1,7 +1,7 @@
 name = "ApxChol"
 uuid = "335b3f1e-a274-4453-ae68-4128a65cdf9b"
 authors = ["Samuel Talkington"]
-version = "0.4.0"
+version = "0.5.0-DEV"
 
 [deps]
 CxxWrap = "1f15a43c-97ca-5a2a-ae31-89f07a497df4"
@@ -19,7 +19,7 @@ Libdl = "1"
 LinearAlgebra = "1"
 SparseArrays = "1"
 Test = "1"
-julia = "1.10"
+julia = "1.12"
 
 [extras]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
