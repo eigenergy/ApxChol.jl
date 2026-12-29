@@ -2,7 +2,7 @@
 # running Julia: installs the C++ core of the apxchol revision in
 # deps/apxchol.pin (or ENV["APXCHOL_SOURCE_DIR"]) into deps/usr, then builds the
 # module against it, both against LLVMOpenMP_jll's libomp. This source build
-# serves until apxchol_jll and jlapxchol_jll are registered.
+# serves until jlapxchol_jll is registered.
 using CxxWrap
 using LLVMOpenMP_jll
 

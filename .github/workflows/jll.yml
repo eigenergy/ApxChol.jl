@@ -1,9 +1,9 @@
 name: jll
 
-# Builds contrib/yggdrasil's recipes with BinaryBuilder, as Yggdrasil's CI
-# would: apxchol_jll from the revision in deps/apxchol.pin, then jlapxchol_jll
-# from this commit against it. Then the C++ digest program runs against the
-# Linux apxchol build, and Julia loads the module from the JLL, on the runner
+# Builds contrib/yggdrasil's recipe with BinaryBuilder, as Yggdrasil's CI
+# would: jlapxchol_jll, with apxchol at the revision in deps/apxchol.pin and the
+# module from this commit. Then the C++ digest program runs against the Linux
+# apxchol build in it, and Julia loads the module from the JLL, on the runner
 # and on Ubuntu 22.04, whose libstdc++ is older than apxchol needs. The
 # tarballs are kept as workflow artifacts.
 
@@ -56,29 +56,16 @@ jobs:
           version: '1.12'
       - name: Install BinaryBuilder
         run: julia --color=yes -e 'using Pkg; Pkg.add(["BinaryBuilder", "BinaryBuilderBase"])'
-      - name: Place the recipes, at the pin and this commit
+      - name: Place the recipe, at the pin and this commit
         run: |
-          cp -r ApxChol.jl/contrib/yggdrasil/A ApxChol.jl/contrib/yggdrasil/J Yggdrasil/
+          recipe=Yggdrasil/J/jlapxchol/build_tarballs.jl
+          cp -r ApxChol.jl/contrib/yggdrasil/J Yggdrasil/
           revision=$(sed -n 's/^revision=//p' ApxChol.jl/deps/apxchol.pin)
-          sed -i -E "s/\"[0-9a-f]{40}\"/\"$revision\"/" Yggdrasil/A/apxchol/build_tarballs.jl
-          sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" Yggdrasil/J/jlapxchol/build_tarballs.jl
-          grep -n "GitSource\|apxchol_jll" -A1 Yggdrasil/A/apxchol/build_tarballs.jl Yggdrasil/J/jlapxchol/build_tarballs.jl
-          grep -q "$revision" Yggdrasil/A/apxchol/build_tarballs.jl
-      - name: Build apxchol_jll
-        working-directory: Yggdrasil/A/apxchol
-        run: julia --color=yes build_tarballs.jl --verbose --deploy=local "$TARGET"
-      - name: Commit the local apxchol_jll so Pkg can add it by path
-        run: |
-          cd ~/.julia/dev/apxchol_jll
-          git init -q && git add -A
-          git -c user.name=ci -c user.email=ci@localhost commit -qm local
-          # The new apxchol_jll is not registered: the module's recipe takes it
-          # from the local deploy, by UUID and path.
-          uuid=$(sed -n 's/^uuid = "\(.*\)"$/\1/p' Project.toml)
-          cd "$GITHUB_WORKSPACE"
-          sed -i "s|Dependency(\"apxchol_jll\"; compat=\"=[^\"]*\")|Dependency(PackageSpec(name=\"apxchol_jll\", uuid=\"$uuid\", path=joinpath(Pkg.devdir(), \"apxchol_jll\")))|" \
-            Yggdrasil/J/jlapxchol/build_tarballs.jl
-          grep -n "apxchol_jll" Yggdrasil/J/jlapxchol/build_tarballs.jl
+          # The revision on the line after apxchol's URL, then this commit.
+          sed -i -E "/AlgOptGroup\/apxchol\.git/{n;s/\"[0-9a-f]{40}\"/\"$revision\"/}" "$recipe"
+          sed -i "s/0000000000000000000000000000000000000000/$COMMIT/" "$recipe"
+          grep -n "GitSource" -A1 "$recipe"
+          grep -q "\"$revision\"" "$recipe" && grep -q "\"$COMMIT\"" "$recipe"
       - name: Build jlapxchol_jll
         working-directory: Yggdrasil/J/jlapxchol
         # Every Julia version the recipe supports, for this target.
@@ -97,7 +84,7 @@ jobs:
         if: matrix.target == 'x86_64-linux-gnu-cxx11'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y g++-14
-          prefix=$(julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.develop(path=joinpath(Pkg.devdir(), "apxchol_jll")); using apxchol_jll; print(apxchol_jll.artifact_dir)')
+          prefix=$(julia -e 'using Pkg; Pkg.activate(temp=true); Pkg.develop(path=joinpath(Pkg.devdir(), "jlapxchol_jll")); using jlapxchol_jll; print(jlapxchol_jll.artifact_dir)')
           ls -R "$prefix" | head -40
           cmake -S ApxChol.jl/test/digest -B digest -DCMAKE_CXX_COMPILER=g++-14 -DCMAKE_PREFIX_PATH="$prefix"
           cmake --build digest
@@ -112,8 +99,7 @@ jobs:
           cat > smoke.jl <<'EOF'
           using Libdl, Pkg
           Pkg.activate(temp=true)
-          Pkg.develop([PackageSpec(path=joinpath(Pkg.devdir(), "apxchol_jll")),
-                       PackageSpec(path=joinpath(Pkg.devdir(), "jlapxchol_jll"))])
+          Pkg.develop(path=joinpath(Pkg.devdir(), "jlapxchol_jll"))
           Pkg.add("CxxWrap")
           module Smoke
               using CxxWrap
