@@ -150,7 +150,7 @@
             @test ApxChol.solve(H, b).converged
         else
             # No FP16 on this CPU (Linux aarch64, or x86 without F16C). apxchol
-            # be02a60 reports it as an execution failure, not invalid_argument.
+            # e498de6 reports it as an execution failure, not invalid_argument.
             @test half isa Union{ArgumentError,ApxCholError} && occursin("FP16", sprint(showerror, half))
         end
         withenv("APXCHOL_FACTOR_STORAGE" => "half") do      # not read by apxchol

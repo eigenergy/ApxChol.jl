@@ -5,7 +5,7 @@ minor release can break the API. Each entry marks breaking changes.
 
 ## Unreleased (0.5.0)
 
-ApxChol.jl 0.5 binds apxchol `main` (be02a60, apxchol 0.3.0 before its 1.0
+ApxChol.jl 0.5 binds apxchol `main` (e498de6, apxchol 0.3.0 before its 1.0
 release) through apxchol's public C++ API, and mirrors apxchol's stable options
 and its result names.
 
